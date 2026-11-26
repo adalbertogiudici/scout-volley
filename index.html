@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Volley Scout Pro</title>
+  <meta name="theme-color" content="#1d3f72">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Volley Scout">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand" id="brand"></div>
+    <div class="top-right">
+      <span class="netpill" id="net" hidden>Offline</span>
+      <button class="status" id="status" data-act="data" title="Stato dei dati"></button>
+    </div>
+  </header>
+
+  <main id="view"></main>
+
+  <div class="rotate-hint">Ruota il tablet in orizzontale per usare l'app.</div>
+
+  <dialog id="dlg"></dialog>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <div id="update" hidden>Nuova versione pronta. <button class="small primary" id="update-go">Aggiorna ora</button> <button class="small ghost" id="update-later">Dopo</button></div>
+
+  <noscript>Questa app richiede JavaScript attivo.</noscript>
+  <script src="match.js"></script>
+  <script src="schemes.js"></script>
+  <script src="game.js"></script>
+  <script src="scout.js"></script>
+  <script src="stats.js"></script>
+  <script src="app.js"></script>
+  <script src="pwa.js"></script>
+</body>
+</html>
