@@ -6,8 +6,7 @@
   'use strict';
   var P = null;
   var MAX_SUBS = 8;
-  var FIELDS = [['recId', 'ricezione', 'us', 'Nostra ricezione'], ['defId', 'difesa', 'us', 'Nostra difesa'],
-                ['oRecId', 'ricezione', 'them', 'Ricezione avversaria'], ['oDefId', 'difesa', 'them', 'Difesa avversaria']];
+  var FIELDS = [['schId', 'us', 'Il nostro blocco'], ['oSchId', 'them', 'Blocco avversario']];
 
   function S() { return P.state(); }
   function U() { return P.ui(); }
@@ -41,8 +40,8 @@
   /* ---------- Modello del set ---------- */
   function cfgFrom(d) {
     return { lineup: clone(d.lineup), setters: d.setters.slice(), libero: d.libero, liberoFor: (d.liberoFor || []).slice(),
-      serve: d.firstServe, recId: d.receptionSchemeId || null, defId: d.defenseSchemeId || null,
-      oRecId: d.oppRecSchemeId || null, oDefId: d.oppDefSchemeId || null };
+      serve: d.firstServe, schId: d.schemeId || d.receptionSchemeId || d.defenseSchemeId || null,
+      oSchId: d.oppSchemeId || d.oppRecSchemeId || d.oppDefSchemeId || null };
   }
   function zoneOfSetter(base, setters) {
     var zs = [];
@@ -58,7 +57,7 @@
       n: n, base: base, setters: cfg.setters.slice(), score: { us: 0, them: 0 }, serving: cfg.serve === 'us' ? 'us' : 'them',
       subs: [], noSetter: false, libero: cfg.libero, lfor: cfg.liberoFor.slice(), rallies: [], hist: [], flip: false, done: false,
       rot: z0 ? VSC.ROT_LABELS.indexOf('P' + z0) : 0, orot: 0, phase: cfg.serve === 'us' ? 'difesa' : 'ricezione',
-      recId: cfg.recId, defId: cfg.defId, oRecId: cfg.oRecId, oDefId: cfg.oDefId, cfg: cfg
+      schId: cfg.schId, oSchId: cfg.oSchId, layerOv: null, cfg: cfg
     };
   }
   function curSet(m) {            // adegua anche i set creati con versioni precedenti
@@ -68,6 +67,8 @@
       s.phase = s.phase || (s.serving === 'them' ? 'ricezione' : 'difesa');
       s.recId = m.receptionSchemeId || null; s.defId = m.defenseSchemeId || null; s.oRecId = null; s.oDefId = null;
     }
+    if (s.schId === undefined) { s.schId = s.recId || s.defId || null; s.oSchId = s.oRecId || s.oDefId || null; }
+    if (s.cfg.schId === undefined) { s.cfg.schId = s.cfg.recId || s.cfg.defId || null; s.cfg.oSchId = s.cfg.oRecId || s.cfg.oDefId || null; }
     s.actions = s.actions || [];
     s.rally = s.rally || newRally(s);
     if (s.optSet === undefined) s.optSet = false;
@@ -78,7 +79,7 @@
   }
   function snap(s) {
     return JSON.stringify({ base: s.base, score: s.score, serving: s.serving, subs: s.subs, noSetter: s.noSetter,
-      libero: s.libero, lfor: s.lfor, rallies: s.rallies, rot: s.rot, orot: s.orot, phase: s.phase, rally: s.rally, na: s.actions.length });
+      libero: s.libero, lfor: s.lfor, rallies: s.rallies, rot: s.rot, orot: s.orot, phase: s.phase, layerOv: s.layerOv, rally: s.rally, na: s.actions.length });
   }
   function push(s) { s.hist.push(snap(s)); if (s.hist.length > 300) s.hist.shift(); }
   function libAt(s, z) {
@@ -108,18 +109,22 @@
   }
 
   /* ---------- Posizioni dai blocchi ---------- */
-  function xy(sc, type, rot, z) {
-    var p = sc && sc.rot && sc.rot[rot] && sc.rot[rot][z];
-    return p || VSC.defPos(type)[z];
+  /* schieramento in uso: ric (riceviamo), difRic (difesa da ricezione: cambiopalla), difBat (difesa da battuta: breakpoint) */
+  function layerOf(s) {
+    if (s.layerOv) return s.layerOv;
+    if (s.phase === 'ricezione') return 'ric';
+    return s.rally && s.rally.start === 'cambiopalla' ? 'difRic' : 'difBat';
   }
+  /* l'avversaria e' schierata in modo speculare: se riceviamo battono loro (difesa da battuta), se battiamo ricevono loro */
+  function oppLayer(lay) { return lay === 'difBat' ? 'ric' : 'difBat'; }
   /* posizione (x: 0 fondo -> 100 rete, y: 0 alto -> 100 basso) del cerchio in zona z, secondo i blocchi in uso */
   function tokenPos(s, side, z) {
-    var rec = s.phase === 'ricezione';
-    if (side === 'us') return xy(schemeById(rec ? s.recId : s.defId), rec ? 'ricezione' : 'difesa', s.rot, z);
-    return xy(schemeById(rec ? s.oDefId : s.oRecId), rec ? 'difesa' : 'ricezione', s.orot, z);
+    var lay = layerOf(s);
+    if (side === 'us') return VSC.pos(schemeById(s.schId), s.rot, lay, z);
+    return VSC.pos(schemeById(s.oSchId), s.orot, oppLayer(lay), z);
   }
-  function spot(sc, type, rot, z, mirror) {
-    var p = xy(sc, type, rot, z);
+  function spot(sc, layer, rot, z, mirror) {
+    var p = VSC.pos(sc, rot, layer, z);
     return 'left:' + (mirror ? 100 - p.x : p.x) + '%;top:' + (mirror ? 100 - p.y : p.y) + '%';
   }
 
@@ -129,15 +134,14 @@
     if (!m || !m.sets || !m.sets.length) return null;
     var t = P.getTeam(m.teamId), s = curSet(m), w = setsWon(m);
     var finished = w.us >= 3 || w.them >= 3;
-    var rec = s.phase === 'ricezione';
-    var ourType = rec ? 'ricezione' : 'difesa', oppType = rec ? 'difesa' : 'ricezione';
-    var ourSc = schemeById(rec ? s.recId : s.defId), oppSc = schemeById(rec ? s.oDefId : s.oRecId);
+    var lay = layerOf(s), olay = oppLayer(lay);
+    var ourSc = schemeById(s.schId), oppSc = schemeById(s.oSchId);
     var f = s.flip;
     var sel = window.VSS ? VSS.sel() : {};
 
     function tok(z) {
       var lib = libAt(s, z), p = player(t, lib ? s.libero : s.base[z]);
-      var st = spot(ourSc, ourType, s.rot, z, f);
+      var st = spot(ourSc, lay, s.rot, z, f);
       if (!p) return '<button class="pt" style="' + st + '" data-act="g-tok" data-z="' + z + '"><span class="zadd">+</span></button>';
       return '<button class="pt' + (lib ? ' lib' : '') + (sel.z === z ? ' sel' : '') + '" style="' + st + '" data-act="g-tok" data-z="' + z + '">' +
         '<span class="jersey">' + p.number + '</span><span class="zname">' + esc(p.name) + '</span>' +
@@ -146,7 +150,7 @@
     }
     function otok(z) {
       var fake = oppSc || { side: 'them' }, sg = VSC.lab(fake, z, s.orot);
-      return '<button class="pt opp' + (sel.opp === sg ? ' sel' : '') + '" style="' + spot(oppSc, oppType, s.orot, z, !f) + '" data-act="g-otok" data-sg="' + sg + '">' +
+      return '<button class="pt opp' + (sel.opp === sg ? ' sel' : '') + '" style="' + spot(oppSc, olay, s.orot, z, !f) + '" data-act="g-otok" data-sg="' + sg + '">' +
         '<span class="jersey">' + sg + '</span>' + (oppNum(m, sg) != null ? '<span class="zname">n. ' + oppNum(m, sg) + '</span>' : '') +
         (z === 1 && s.serving === 'them' ? '<span class="tags"><i class="sv">Battuta</i></span>' : '') + '</button>';
     }
@@ -172,11 +176,11 @@
           '<button class="small primary" data-act="g-next">Formazione set ' + (s.n + 1) + '</button>') + '</div>';
     }
     var lock = s.done ? ' disabled' : '';
-    var phaseSeg = '<div class="seg">' + [['ricezione', 'Ricezione'], ['difesa', 'Difesa']].map(function (o) {
-      return '<button class="' + (s.phase === o[0] ? 'on' : '') + '" data-act="g-phase" data-v="' + o[0] + '"' + lock + '>' + o[1] + '</button>';
+    var phaseSeg = '<div class="seg segw">' + [['ric', 'Ricezione'], ['difRic', 'Dif. da rice'], ['difBat', 'Dif. da battuta']].map(function (o) {
+      return '<button class="' + (lay === o[0] ? 'on' : '') + '" data-act="g-phase" data-v="' + o[0] + '"' + lock + '>' + o[1] + '</button>';
     }).join('') + '</div>';
     var panel = '<div class="gpanel"><h3>Fase</h3>' + phaseSeg +
-      '<div class="muted">' + (ourSc ? esc(ourSc.name) : 'posizioni base') + ' &middot; avv.: ' + (oppSc ? esc(oppSc.name) : 'posizioni base') + '</div>' +
+      '<div class="muted">' + (ourSc ? esc(ourSc.name) : 'posizioni base') + ' &middot; avv.: ' + (oppSc ? esc(oppSc.name) : 'posizioni base') + ' &middot; cambia da solo dopo ogni azione' + '</div>' +
       '<h3 style="margin-top:6px">Azioni generiche</h3><div class="g4">' +
       '<button class="primary" data-act="g-point" data-w="us" data-k="punto"' + lock + '>Punto nostro</button>' +
       '<button data-act="g-point" data-w="them" data-k="errore"' + lock + '>Errore nostro</button>' +
@@ -223,6 +227,7 @@
     if (w === 'us' && srv === 'them') { s.serving = 'us'; rotate(s); }               // cambiopalla vinto: ruotiamo
     if (w === 'them') { if (srv === 'us') s.orot = (s.orot + 1) % 6; s.serving = 'them'; } // l'avversaria guadagna la battuta: ruota
     s.phase = s.serving === 'them' ? 'ricezione' : 'difesa';
+    s.layerOv = null;
     s.rallies.push({ w: w, kind: kind, srv: srv, rot: rl, us: s.score.us, them: s.score.them,
       fund: extra && extra.fund, act: extra && extra.act, who: extra && extra.who });
     s.rally = newRally(s);
@@ -244,8 +249,8 @@
 
   function chipsFor(f, s) {
     var t = P.getTeam(curMatch().teamId);
-    var opts = S().schemes.filter(function (x) { return x.teamId === t.id && x.type === f[1] && (x.side || 'us') === f[2]; });
-    return '<h3 style="margin:12px 0 4px">' + f[3] + '</h3><div class="chips"><button class="chip' + (!s[f[0]] ? ' on' : '') +
+    var opts = S().schemes.filter(function (x) { return x.teamId === t.id && (x.side || 'us') === f[1]; });
+    return '<h3 style="margin:12px 0 4px">' + f[2] + '</h3><div class="chips"><button class="chip' + (!s[f[0]] ? ' on' : '') +
       '" data-act="g-schema" data-f="' + f[0] + '" data-id="">Posizioni base</button>' + opts.map(function (x) {
         return '<button class="chip' + (s[f[0]] === x.id ? ' on' : '') + '" data-act="g-schema" data-f="' + f[0] + '" data-id="' + x.id + '">' + esc(x.name) + '</button>';
       }).join('') + '</div>';
@@ -286,7 +291,7 @@
     };
     A['g-flip'] = function () { var s = SET(); s.flip = !s.flip; P.save(); P.render(); };
     A['g-nosetter'] = function () { var s = SET(); push(s); s.noSetter = !s.noSetter; P.save(); P.render(); };
-    A['g-phase'] = function (el) { var s = SET(); push(s); s.phase = el.dataset.v; P.save(); P.render(); };
+    A['g-phase'] = function (el) { var s = SET(); push(s); s.layerOv = el.dataset.v; s.phase = el.dataset.v === 'ric' ? 'ricezione' : 'difesa'; P.save(); P.render(); };
     A['g-orot'] = function (el) { var s = SET(); push(s); s.orot = (s.orot + 6 + (+el.dataset.d)) % 6; P.save(); P.render(); };
 
     A['g-nums'] = function () {
@@ -381,7 +386,7 @@
       var d = clone(m);
       d.lineup = clone(c.lineup); d.setters = c.setters.slice(); d.setterCount = Math.max(1, c.setters.length);
       d.libero = c.libero; d.liberoFor = c.liberoFor.slice(); d.rolesInit = true;
-      d.receptionSchemeId = last.recId; d.defenseSchemeId = last.defId; d.oppRecSchemeId = last.oRecId; d.oppDefSchemeId = last.oDefId;
+      d.schemeId = last.schId; d.oppSchemeId = last.oSchId;
       d.firstServe = n === 5 ? c.serve : (c.serve === 'us' ? 'them' : 'us');
       P.go('match-setup', { draft: d, step: 3, teamId: m.teamId, setMode: { matchId: m.id, n: n } });
     };

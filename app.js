@@ -166,7 +166,7 @@
       '<div class="panel actions"><h2>Azioni</h2>' +
       '<button class="primary" data-act="m-new">Nuova partita<span class="sub">Gara, convocate, ruoli e sestetto</span></button>' +
       '<button data-act="s-list">Schemi ricezione/difesa<span class="sub">Crea e richiama gli schemi della squadra</span></button>' +
-      '<button data-act="sym-open">Simboli scouting<span class="sub">3-6 simboli per fondamentale</span></button>' +
+      '<button data-act="sym-open">Impostazioni scouting<span class="sub">Simboli e attacchi dei centrali</span></button>' +
       '<button data-act="st-open">Statistiche<span class="sub">Tabelle e zone di attacco</span></button>' +
       '<button data-act="data">Dati JSON<span class="sub">Esporta, importa, prepara per server</span></button>' +
       '<button class="danger" data-act="matches-clear"' + (state.matches.length ? '' : ' disabled') + '>' +

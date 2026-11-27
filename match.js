@@ -21,7 +21,7 @@
       id: P.uid(), teamId: t.id, date: new Date().toISOString().slice(0, 10),
       opponent: { name: '', logo: null }, venue: 'home',
       roster: [], setterCount: 1, setters: [], libero: null, liberoFor: [],
-      lineup: {}, firstServe: 'us', rolesInit: false, receptionSchemeId: null, defenseSchemeId: null, oppRecSchemeId: null, oppDefSchemeId: null, status: 'bozza', createdAt: Date.now()
+      lineup: {}, firstServe: 'us', rolesInit: false, schemeId: null, oppSchemeId: null, status: 'bozza', createdAt: Date.now()
     };
   }
 
@@ -81,17 +81,15 @@
       }).join('') + '</div>';
   }
   function schemiHtml(m, t) {
-    function sel(type, side, curId, key) {
-      var o = S().schemes.filter(function (x) { return x.teamId === t.id && x.type === type && (x.side || 'us') === side; }).map(function (x) {
+    function sel(side, curId, key) {
+      var o = S().schemes.filter(function (x) { return x.teamId === t.id && (x.side || 'us') === side; }).map(function (x) {
         return '<option value="' + x.id + '"' + (x.id === curId ? ' selected' : '') + '>' + esc(x.name) + '</option>';
       }).join('');
       return '<select data-m="' + key + '"><option value="">Nessuno</option>' + o + '</select>';
     }
-    return '<h3 style="margin-top:18px">Blocchi di rotazioni</h3><div class="two"><label>Nostra ricezione' + sel('ricezione', 'us', m.receptionSchemeId, 'rec') +
-      '</label><label>Nostra difesa' + sel('difesa', 'us', m.defenseSchemeId, 'def') + '</label>' +
-      '<label>Ricezione avversaria' + sel('ricezione', 'them', m.oppRecSchemeId, 'orec') +
-      '</label><label>Difesa avversaria' + sel('difesa', 'them', m.oppDefSchemeId, 'odef') + '</label></div>' +
-      '<p class="muted">I blocchi si creano in "Schemi ricezione/difesa" e si possono cambiare anche in partita.</p>';
+    return '<h3 style="margin-top:18px">Blocchi di schemi</h3><div class="two"><label>Il nostro blocco' + sel('us', m.schemeId, 'sch') +
+      '</label><label>Blocco avversario' + sel('them', m.oppSchemeId, 'osch') + '</label></div>' +
+      '<p class="muted">Ogni blocco ha le 6 rotazioni, ciascuna con ricezione, difesa da ricezione e difesa da battuta. Si crea in "Schemi" e si pu\u00f2 cambiare anche in partita.</p>';
   }
   function stepRuoli(m, t) {
     return '<h3>Palleggiatori</h3>' +
@@ -189,7 +187,10 @@
     A['m-edit'] = function (el) {
       var m = S().matches.filter(function (x) { return x.id === el.dataset.id; })[0];
       if (!m || !P.getTeam(m.teamId)) { P.toast('Squadra non trovata'); return; }
-      P.go('match-setup', { draft: JSON.parse(JSON.stringify(m)), step: 1, teamId: m.teamId });
+      var d = JSON.parse(JSON.stringify(m));
+      d.schemeId = d.schemeId || d.receptionSchemeId || d.defenseSchemeId || null;
+      d.oppSchemeId = d.oppSchemeId || d.oppRecSchemeId || d.oppDefSchemeId || null;
+      P.go('match-setup', { draft: d, step: 1, teamId: m.teamId });
     };
     A['m-del'] = function (el) {
       var m = S().matches.filter(function (x) { return x.id === el.dataset.id; })[0];
@@ -274,10 +275,8 @@
       if (!k || u.view !== 'match-setup') return;
       if (k === 'date') u.draft.date = e.target.value;
       if (k === 'opp') u.draft.opponent.name = e.target.value;
-      if (k === 'rec') u.draft.receptionSchemeId = e.target.value || null;
-      if (k === 'def') u.draft.defenseSchemeId = e.target.value || null;
-      if (k === 'orec') u.draft.oppRecSchemeId = e.target.value || null;
-      if (k === 'odef') u.draft.oppDefSchemeId = e.target.value || null;
+      if (k === 'sch') u.draft.schemeId = e.target.value || null;
+      if (k === 'osch') u.draft.oppSchemeId = e.target.value || null;
     });
     document.addEventListener('change', function (e) {
       if (e.target.id !== 'opp-logo' || !e.target.files[0]) return;

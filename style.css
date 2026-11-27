@@ -343,3 +343,4 @@ table.stat tr.tot td { font-weight: 700; border-top: 2px solid var(--c1); }
 #update { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 60;
   background: var(--text); color: #fff; padding: 10px 14px; border-radius: 28px; display: flex; align-items: center; gap: 10px; box-shadow: 0 6px 24px rgba(0,0,0,.35); }
 #update .ghost { color: #fff; border-color: rgba(255,255,255,.4); }
+.segw button { padding: 0 8px; font-size: 14px; }

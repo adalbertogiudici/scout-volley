@@ -18,10 +18,25 @@
   };
   var SERVE = ['Float', 'Jump float', 'Jump spin'], ATT = ['Alta', 'Veloce', 'Pipe', 'Pallonetto'];
   var TYPES = { battuta: SERVE, ricezione: SERVE, alzata: [], attacco: ATT, muro: ATT, difesa: ATT };
+  var CENTRAL = ['1', '2', '7', 'Gancio', 'L', 'Fast'];   // attacchi dei centrali (si attivano nelle impostazioni)
   var PHASES = { cambiopalla: 'Cambiopalla', breakpoint: 'Breakpoint', contrattacco: 'Contrattacco' };
 
   function esc(x) { return P.esc(x); }
   function sc() { var u = P.ui(); if (!u.sc) u.sc = { tip: 'coperto' }; return u.sc; }
+
+  function centralTypes() {
+    var st = P.state().settings;
+    if (!st.centralTypes) st.centralTypes = CENTRAL.slice();
+    return st.centralTypes;
+  }
+  function actorPlayer(s, t, c) { return c.z ? G.player(t, G.libAt(s, c.z) ? s.libero : s.base[c.z]) : null; }
+  /* tipi di attacco proposti: per i centrali (nostri che attaccano, avversari che affrontiamo) quelli scelti nelle impostazioni */
+  function typesFor(fund, s, t, c) {
+    var p = actorPlayer(s, t, c);
+    if (fund === 'attacco' && p && (p.role === 'C' || p.role2 === 'C')) return { list: centralTypes(), cen: true };
+    if ((fund === 'difesa' || fund === 'muro') && c.opp && c.opp.charAt(0) === 'C') return { list: centralTypes(), cen: true };
+    return { list: TYPES[fund] || [], cen: false };
+  }
 
   /* ---------- Simboli ---------- */
   function build(f) {
@@ -52,7 +67,13 @@
             '</select></td><td><input type="text"' + at + ' data-sx="l" maxlength="30" placeholder="Descrizione" value="' + esc(e.l) + '"></td></tr>';
         }).join('') + '</tbody></table></div>';
     }).join('');
-    return '<div class="bar"><button data-act="home">&larr; Home</button><h2>Simboli di scouting</h2></div>' +
+    var ct = centralTypes();
+    var central = '<div class="panel" style="margin-bottom:12px"><h3>Attacchi dei centrali</h3>' +
+      '<p class="muted">Scegli quelli che le squadre giocano. Compaiono prima dell\'esito quando attacca una centrale (nostra o avversaria) e sono riportati nelle tabelle.</p>' +
+      '<div class="chips">' + CENTRAL.map(function (x) {
+        return '<label class="chip' + (ct.indexOf(x) > -1 ? ' on' : '') + '" style="margin:0"><input type="checkbox" data-ct="' + x + '"' + (ct.indexOf(x) > -1 ? ' checked' : '') + '> ' + esc(x) + '</label>';
+      }).join('') + '</div></div>';
+    return '<div class="bar"><button data-act="home">&larr; Home</button><h2>Impostazioni scouting</h2></div>' + central +
       '<p class="muted">Per ogni fondamentale tieni attivi da 3 a 6 simboli e scegli cosa significano. <strong>Punto</strong> = punto per noi, ' +
       '<strong>Errore</strong> = punto per l\'avversaria; gli altri lasciano proseguire l\'azione. Lo stesso simbolo pu\u00f2 avere significati diversi in ogni fondamentale.</p>' + rows;
   }
@@ -83,6 +104,7 @@
       z = c.z; who = G.libAt(s, z) ? s.libero : s.base[z];
     }
     var p = who && G.player(t, who);
+    var tf = typesFor(fund, s, t, c);
     /* zona di caduta dedotta: dove si trova l'avversaria che difende/riceve (nostro attacco e battuta),
        oppure dove si trova la nostra difensora/ricevitrice (ricezione, difesa, muro); il tocco sul campo ha la precedenza */
     var cell = null, cside = null, oz = c.opp ? oppZone(s, c.opp) : null;
@@ -100,7 +122,7 @@
       id: P.uid(), t: Date.now(), set: s.n, rn: s.rallies.length, fund: fund,
       ph: fund === 'battuta' ? 'breakpoint' : (s.rally.cyc === 0 ? s.rally.start : 'contrattacco'), cyc: s.rally.cyc,
       who: who, num: p ? p.number : null, z: z, sym: sy.s, k: sy.k, l: sy.l,
-      opp: c.opp || null, onum: c.opp ? G.oppNum(m, c.opp) : null, oz: oz, cell: cell, cside: cside, az: fund === 'attacco' ? z : oz, type: c.type || null, from: c.from || null,
+      opp: c.opp || null, onum: c.opp ? G.oppNum(m, c.opp) : null, oz: oz, cell: cell, cside: cside, az: fund === 'attacco' ? z : oz, type: (c.type && tf.list.indexOf(c.type) > -1) ? c.type : null, cen: tf.cen ? 1 : 0, from: c.from || null,
       to: c.to ? { side: c.to.side, z: c.to.z } : null, tip: fund === 'attacco' ? c.tip : null,
       rot: G.rotLabel(s), orot: s.orot, noSetter: s.noSetter, srv: s.serving, us: s.score.us, them: s.score.them
     };
@@ -111,6 +133,7 @@
       if (fund === 'attacco') s.rally.cyc++;
       s.rally.next = nextFund(s, fund);
       if (fund !== 'ricezione' && fund !== 'alzata') s.phase = 'difesa';
+      s.layerOv = null;
     }
     G.afterChange(s);
   }
@@ -134,7 +157,7 @@
     var hint = { battuta: 'Facoltativo: tocca l\'avversaria colpita (la zona si deduce da lei)', ricezione: 'Facoltativo: da dove ha battuto e il tipo',
       alzata: '', attacco: 'Facoltativo: tocca l\'avversaria che difende (la zona si deduce da lei) e il tipo', muro: 'Facoltativo: tocca l\'avversaria che attacca',
       difesa: 'Facoltativo: tocca l\'avversaria che attacca (la zona si deduce da dove difendi)' }[fund];
-    var typ = TYPES[fund] || [];
+    var tf = typesFor(fund, s, t, c), typ = tf.list;
     var on = c.opp ? G.oppNum(m, c.opp) : null;
     var info = (c.opp ? ' &middot; avversaria <b>' + c.opp + '</b>' + (on != null ? ' (n. ' + on + ')' : '') : '') + (c.to ? ' &middot; palla in zona ' + c.to.z + (c.to.side === 'them' ? ' avv.' : ' nostra') : '');
     var recent = s.actions.slice(-6).reverse().map(function (a) {
@@ -147,7 +170,7 @@
       '<div class="crow"><div>' + who + info + '</div>' + (hint ? '<div class="muted">' + hint + '</div>' : '') +
       '<button class="small ghost" data-act="g-clear-sc">Azzera selezione</button></div>' +
       ((typ.length || fund === 'battuta' || fund === 'ricezione' || fund === 'attacco') ? '<div class="crow">' +
-        (typ.length ? '<span class="muted">Tipo</span>' + chips('g-ctype', 'v', typ, c.type) : '') +
+        (typ.length ? '<span class="muted">' + (tf.cen ? 'Attacco centrale' : 'Tipo') + '</span>' + chips('g-ctype', 'v', typ, c.type) : '') +
         (fund === 'ricezione' || fund === 'battuta' ? '<span class="muted">Da zona</span>' + chips('g-cfrom', 'v', ['5', '6', '1'], c.from) : '') +
         (fund === 'attacco' ? '<button class="small" data-act="g-tip">Pallonetto avv.: <b>' + (c.tip === 'scoperto' ? 'nessuno' : 'coperto') + '</b></button>' : '') + '</div>' : '') +
       '<div class="csyms">' + syms(fund).map(function (y) {
@@ -191,6 +214,12 @@
     /* impostazione simboli */
     function onSym(e) {
       var d = e.target.dataset;
+      if (d && d.ct) {
+        var cur = centralTypes(), on = e.target.checked;
+        if (!on && cur.length <= 1) { e.target.checked = true; P.toast('Tieni almeno un tipo'); return; }
+        P.state().settings.centralTypes = CENTRAL.filter(function (x) { return x === d.ct ? on : cur.indexOf(x) > -1; });
+        P.save(); P.render(); return;
+      }
       if (!d || !d.sf) return;
       var c = cfg(d.sf)[d.ss];
       if (d.sx === 'on') {
@@ -212,7 +241,7 @@
   }
 
   window.VSS = {
-    init: init, syms: syms, composer: composer, reset: reset, marker: marker, sel: function () { return P ? sc() : {}; },
+    init: init, syms: syms, centralTypes: centralTypes, CENTRAL: CENTRAL, composer: composer, reset: reset, marker: marker, sel: function () { return P ? sc() : {}; },
     pick: function (z) { sc().z = z; P.render(); }
   };
 })();

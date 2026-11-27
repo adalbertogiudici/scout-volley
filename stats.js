@@ -7,7 +7,7 @@
   'use strict';
   var P = null;
   var FUNDS = [['battuta', 'Battuta'], ['ricezione', 'Ricezione'], ['alzata', 'Alzata'], ['attacco', 'Attacco'], ['muro', 'Muro'], ['difesa', 'Difesa']];
-  var TABS = [['fond', 'Fondamentali'], ['gioc', 'Giocatori'], ['cp', 'Cambiopalla e breakpoint'], ['dist', 'Distribuzione'], ['set', 'Set vinti/persi'], ['zone', 'Zone di attacco']];
+  var TABS = [['fond', 'Fondamentali'], ['gioc', 'Giocatori'], ['cp', 'Cambiopalla e breakpoint'], ['dist', 'Distribuzione'], ['set', 'Set vinti/persi'], ['cen', 'Attacchi centrali'], ['zone', 'Zone di attacco']];
   var ROTS = ['P1', 'P6', 'P5', 'P4', 'P3', 'P2'];
   var PHASES = [['cambiopalla', 'Cambiopalla'], ['breakpoint', 'Breakpoint'], ['contrattacco', 'Contrattacco']];
 
@@ -75,23 +75,31 @@
   /* ---------- Tabelle ---------- */
   function tabFond(g) {
     var rows = FUNDS.map(function (f) { return [f[1]].concat(statCells(fstats(g.acts.filter(function (a) { return a.fund === f[0]; }), f[0]))); });
-    return '<h3>Squadra per fondamentale</h3>' + table(['Fondamentale'].concat(STAT_HEAD), rows) + legend();
+    var mu = g.acts.filter(function (a) { return a.fund === 'muro'; });
+    var mt = mu.filter(function (a) { return a.k !== 'errore'; }).length;
+    var muro = '<h3 style="margin-top:18px">Muro: palloni toccati</h3>' +
+      table(['', 'Muri', 'Toccati senza errore', 'di cui punto', '% toccati'], [['Squadra', mu.length, mt, mu.filter(function (a) { return a.k === 'punto'; }).length, pct(mt, mu.length)]]) +
+      '<p class="muted">Toccati senza errore = tutti i muri che non sono errori (punti, tocchi positivi, neutri e negativi).</p>';
+    return '<h3>Squadra per fondamentale</h3>' + table(['Fondamentale'].concat(STAT_HEAD), rows) + muro + legend();
   }
   function legend() {
     return '<p class="muted">Top = punto (in ricezione, difesa e alzata il primo simbolo positivo). Positività = (punti + positivi) / totale. ' +
       'Efficacia = top / totale. Efficienza = (top &minus; errori) / totale. I simboli si impostano in "Simboli scouting".</p>';
   }
   function tabGioc(g, t) {
-    var f = st(), top = null;
+    var f = st(), muro = f.fund === 'muro', by = {};
     var list = g.acts.filter(function (a) { return a.fund === f.fund; });
-    var by = {};
+    function touched(l) { return l.filter(function (a) { return a.k !== 'errore'; }).length; }
     list.forEach(function (a) { var k = a.who || '-'; (by[k] = by[k] || []).push(a); });
     var rows = Object.keys(by).map(function (id) {
       var p = t.players.filter(function (x) { return x.id === id; })[0];
       return { num: p ? p.number : 999, label: p ? '<b>' + p.number + '</b> ' + esc(p.name) : 'Senza atleta', list: by[id] };
-    }).sort(function (a, b) { return a.num - b.num; }).map(function (r) { return [r.label].concat(statCells(fstats(r.list, f.fund))); });
-    rows.push(['Squadra'].concat(statCells(fstats(list, f.fund))));
-    return seg('st-fund', f.fund, FUNDS) + (list.length ? table(['Atleta'].concat(STAT_HEAD), rows, true) : '<div class="empty">Nessuna azione di questo fondamentale.</div>');
+    }).sort(function (a, b) { return a.num - b.num; }).map(function (r) {
+      return [r.label].concat(statCells(fstats(r.list, f.fund)), muro ? [touched(r.list)] : []);
+    });
+    rows.push(['Squadra'].concat(statCells(fstats(list, f.fund)), muro ? [touched(list)] : []));
+    return seg('st-fund', f.fund, FUNDS) + (list.length ? table(['Atleta'].concat(STAT_HEAD, muro ? ['Toccati'] : []), rows, true) : '<div class="empty">Nessuna azione di questo fondamentale.</div>') +
+      (muro ? '<p class="muted">Toccati = muri senza errore.</p>' : '');
   }
   function rotRows(rl, srv) {
     var map = {}, keys = ROTS.concat(['Altro']), tn = 0, tw = 0;
@@ -164,6 +172,38 @@
       '<p class="muted">Set vinti: ' + groups[0][1].length + ', persi: ' + groups[1][1].length + '. Punti = punti nostri; errori = errori nostri. "Generico" = punti e errori inseriti con i tasti generici.</p>';
   }
 
+  /* ---------- Attacchi dei centrali (nostri e avversari) per tipo ---------- */
+  function tabCen(g, t) {
+    var types = VSS.CENTRAL.filter(function (x) { return VSS.centralTypes().indexOf(x) > -1; });
+    g.acts.forEach(function (a) { if (a.cen && a.type && types.indexOf(a.type) < 0 && VSS.CENTRAL.indexOf(a.type) > -1) types.push(a.type); });
+    function isC(id) { var p = t.players.filter(function (x) { return x.id === id; })[0]; return !!p && (p.role === 'C' || p.role2 === 'C'); }
+    var ours = g.acts.filter(function (a) { return a.fund === 'attacco' && a.cen; });
+    var rows = types.map(function (ty) { return ['Attacco ' + ty].concat(statCells(fstats(ours.filter(function (a) { return a.type === ty; }), 'attacco'))); });
+    rows.push(['Tipo non indicato'].concat(statCells(fstats(ours.filter(function (a) { return !a.type; }), 'attacco'))));
+    rows.push(['Tutti gli attacchi dei centrali'].concat(statCells(fstats(ours, 'attacco'))));
+    var pls = {};
+    ours.forEach(function (a) { (pls[a.who] = pls[a.who] || []).push(a); });
+    var prow = Object.keys(pls).map(function (id) {
+      var p = t.players.filter(function (x) { return x.id === id; })[0], l = pls[id], st = fstats(l, 'attacco');
+      return { num: p ? p.number : 999, cells: [p ? '<b>' + p.number + '</b> ' + esc(p.name) : 'Senza atleta'].concat(
+        types.map(function (ty) { return l.filter(function (a) { return a.type === ty; }).length || '-'; }),
+        [l.filter(function (a) { return !a.type; }).length || '-', st.tot, pct(st.top, st.tot)]) };
+    }).sort(function (a, b) { return a.num - b.num; }).map(function (r) { return r.cells; });
+    var theirs = g.acts.filter(function (a) { return (a.fund === 'difesa' || a.fund === 'muro') && a.cen; });
+    var trows = types.map(function (ty) {
+      var l = theirs.filter(function (a) { return a.type === ty; });
+      return ['Attacco ' + ty, l.length, l.filter(function (a) { return a.fund === 'muro'; }).length, l.filter(function (a) { return a.fund === 'difesa'; }).length, l.filter(function (a) { return a.k === 'errore'; }).length];
+    });
+    var nt = theirs.filter(function (a) { return !a.type; });
+    trows.push(['Tipo non indicato', nt.length, nt.filter(function (a) { return a.fund === 'muro'; }).length, nt.filter(function (a) { return a.fund === 'difesa'; }).length, nt.filter(function (a) { return a.k === 'errore'; }).length]);
+    trows.push(['Tutti i centrali avversari', theirs.length, theirs.filter(function (a) { return a.fund === 'muro'; }).length, theirs.filter(function (a) { return a.fund === 'difesa'; }).length, theirs.filter(function (a) { return a.k === 'errore'; }).length]);
+    return '<h3>Nostri centrali: attacchi per tipo</h3>' + (ours.length ? table(['Tipo di attacco'].concat(STAT_HEAD), rows, true) : '<div class="empty">Nessun attacco di centrale scoutizzato.</div>') +
+      (prow.length ? '<h3 style="margin-top:18px">Per atleta e tipo (numero di attacchi)</h3>' + table(['Atleta'].concat(types, ['Non ind.', 'Tot', 'Efficacia']), prow) : '') +
+      '<h3 style="margin-top:18px">Centrali avversarie: attacchi affrontati per tipo</h3>' +
+      (theirs.length ? table(['Tipo di attacco', 'Affrontati', 'a muro', 'in difesa', 'Nostri errori'], trows, true) : '<div class="empty">Nessun attacco avversario di centrale scoutizzato (tocca la sigla C1-C4 quando fai muro o difesa).</div>') +
+      '<p class="muted">I tipi si scelgono in "Impostazioni scouting". Nostri errori = muri o difese di quei palloni segnati con un simbolo errore.</p>';
+  }
+
   /* ---------- Zone di attacco (campo diviso in 9) ---------- */
   function posMatch(v, z) {
     if (v === 'all') return true;
@@ -215,7 +255,7 @@
     var sOpts = [['all', 'Tutti i set'], ['1', 'Set 1'], ['2', 'Set 2'], ['3', 'Set 3'], ['4', 'Set 4'], ['5', 'Set 5']];
     var back = u.from === 'game' && u.matchId ? '<button data-act="g-back">&larr; Partita</button>' : '<button data-act="home">&larr; Home</button>';
     var g = gather(t);
-    var body = { fond: tabFond, gioc: tabGioc, cp: tabCp, dist: tabDist, set: tabSet, zone: tabZone }[f.tab](g, t);
+    var body = { fond: tabFond, gioc: tabGioc, cp: tabCp, dist: tabDist, set: tabSet, cen: tabCen, zone: tabZone }[f.tab](g, t);
     var tabs = TABS.map(function (x) { return '<button class="step' + (f.tab === x[0] ? ' on' : '') + '" data-act="st-tab" data-v="' + x[0] + '">' + x[1] + '</button>'; }).join('');
     return '<div class="bar">' + back + '<h2>Statistiche &middot; ' + esc(t.name) + '</h2></div>' +
       (ms.length ? '<div class="crow" style="margin-bottom:10px">' + sel('fm', f.fm, mOpts, 'Partita') + sel('fs', f.fs, sOpts, 'Set') + '</div>' +
