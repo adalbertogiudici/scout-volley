@@ -142,6 +142,7 @@
     var html = team ? teamView(team) : (ext ? ext() : null);
     if (html == null) { ui.view = 'home'; html = homeView(); }
     v.innerHTML = html;
+    document.body.classList.toggle('in-game', ui.view === 'game');
     if (window.VSW) VSW.view(ui.view);
     renderChrome();
   }

@@ -105,6 +105,11 @@
     }
     var p = who && G.player(t, who);
     var tf = typesFor(fund, s, t, c);
+    /* mani out: punto dopo un tocco a muro con palla uscita. Si registra col bottone "Mani out", oppure toccando il muro
+       (striscia a rete) e poi il punto d'uscita (anche fuori campo). Se l'uscita e' dentro il campo e' un punto normale. */
+    var isAtt = fund === 'attacco', blk = isAtt && c.blk ? 1 : 0;
+    var inside = c.to && c.to.side === 'them' && !c.to.out && c.to.cell != null;
+    var mo = isAtt && sy.k === 'punto' && (c.mo || (blk && !inside)) ? 1 : 0;
     /* zona di caduta dedotta: dove si trova l'avversaria che difende/riceve (nostro attacco e battuta),
        oppure dove si trova la nostra difensora/ricevitrice (ricezione, difesa, muro); il tocco sul campo ha la precedenza */
     var cell = null, cside = null, oz = c.opp ? oppZone(s, c.opp) : null;
@@ -117,6 +122,7 @@
       if (c.to && c.to.side === 'us') cell = c.to.cell;
       else { var q2 = G.tokenPos(s, 'us', z); cell = cellAt(q2.x, q2.y); }
     }
+    if (mo) cell = null;   // la mani out non entra nella mappa delle 9 zone: ha un conteggio a parte
     G.push(s);
     var a = {
       id: P.uid(), t: Date.now(), set: s.n, rn: s.rallies.length, fund: fund,
@@ -124,6 +130,7 @@
       who: who, num: p ? p.number : null, z: z, sym: sy.s, k: sy.k, l: sy.l,
       opp: c.opp || null, onum: c.opp ? G.oppNum(m, c.opp) : null, oz: oz, cell: cell, cside: cside, az: fund === 'attacco' ? z : oz, type: (c.type && tf.list.indexOf(c.type) > -1) ? c.type : null, cen: tf.cen ? 1 : 0, from: c.from || null,
       to: c.to ? { side: c.to.side, z: c.to.z } : null, tip: fund === 'attacco' ? c.tip : null,
+      mo: mo, blk: blk, exit: isAtt && c.to && c.to.out ? c.to.out : null,
       rot: G.rotLabel(s), orot: s.orot, noSetter: s.noSetter, srv: s.serving, us: s.score.us, them: s.score.them
     };
     s.actions.push(a);
@@ -154,28 +161,30 @@
       var p = G.player(t, G.libAt(s, c.z) ? s.libero : s.base[c.z]);
       who = p ? '<b>' + p.number + '</b> ' + esc(p.name) + ' (zona ' + c.z + ')' : '';
     } else who = '<span class="warn-txt">Tocca l\'atleta in campo</span>';
-    var hint = { battuta: 'Facoltativo: tocca l\'avversaria colpita (la zona si deduce da lei)', ricezione: 'Facoltativo: da dove ha battuto e il tipo',
-      alzata: '', attacco: 'Facoltativo: tocca l\'avversaria che difende (la zona si deduce da lei) e il tipo', muro: 'Facoltativo: tocca l\'avversaria che attacca',
-      difesa: 'Facoltativo: tocca l\'avversaria che attacca (la zona si deduce da dove difendi)' }[fund];
+    var hint = { battuta: 'Facoltativo: avversaria colpita', ricezione: 'Facoltativo: da dove ha battuto, tipo', alzata: '',
+      attacco: 'Facoltativo: avversaria che difende; oppure Mani out, oppure muro + uscita', muro: 'Facoltativo: avversaria che attacca',
+      difesa: 'Facoltativo: avversaria che attacca' }[fund];
     var tf = typesFor(fund, s, t, c), typ = tf.list;
     var on = c.opp ? G.oppNum(m, c.opp) : null;
-    var info = (c.opp ? ' &middot; avversaria <b>' + c.opp + '</b>' + (on != null ? ' (n. ' + on + ')' : '') : '') + (c.to ? ' &middot; palla in zona ' + c.to.z + (c.to.side === 'them' ? ' avv.' : ' nostra') : '');
+    var info = (c.opp ? ' &middot; avversaria <b>' + c.opp + '</b>' + (on != null ? ' (n. ' + on + ')' : '') : '') + (c.mo ? ' &middot; <b>mani out</b>' : '') + (c.blk ? ' &middot; muro toccato' : '') +
+      (c.to ? (c.to.out ? ' &middot; palla uscita: ' + c.to.out : ' &middot; palla in zona ' + c.to.z + (c.to.side === 'them' ? ' avv.' : ' nostra')) : '');
     var recent = s.actions.slice(-6).reverse().map(function (a) {
       return '<span class="act k-' + a.k + '" title="' + esc(a.l) + '">' + a.fund.slice(0, 3) + ' ' + (a.num != null ? a.num : '-') + ' <b>' + a.sym + '</b></span>';
     }).join('');
     return '<div class="panel composer"><div class="crow"><div class="cfund">' + FUNDS.map(function (f) {
         return '<button class="' + (fund === f[0] ? 'primary' : '') + '" data-act="g-fund" data-f="' + f[0] + '">' + f[1] + '</button>';
-      }).join('') + '</div><div class="muted">Fase: <b>' + (PHASES[s.rally.cyc === 0 ? s.rally.start : 'contrattacco']) + '</b></div>' +
-      '<button class="small ' + (s.optSet ? 'primary' : 'ghost') + '" data-act="g-optset">Scout alzata: ' + (s.optSet ? 'sì' : 'no') + '</button></div>' +
+      }).join('') + '</div></div>' +
       '<div class="crow"><div>' + who + info + '</div>' + (hint ? '<div class="muted">' + hint + '</div>' : '') +
       '<button class="small ghost" data-act="g-clear-sc">Azzera selezione</button></div>' +
       ((typ.length || fund === 'battuta' || fund === 'ricezione' || fund === 'attacco') ? '<div class="crow">' +
         (typ.length ? '<span class="muted">' + (tf.cen ? 'Attacco centrale' : 'Tipo') + '</span>' + chips('g-ctype', 'v', typ, c.type) : '') +
         (fund === 'ricezione' || fund === 'battuta' ? '<span class="muted">Da zona</span>' + chips('g-cfrom', 'v', ['5', '6', '1'], c.from) : '') +
-        (fund === 'attacco' ? '<button class="small" data-act="g-tip">Pallonetto avv.: <b>' + (c.tip === 'scoperto' ? 'nessuno' : 'coperto') + '</b></button>' : '') + '</div>' : '') +
+        (fund === 'attacco' ? '<button class="small ' + (c.blk ? 'primary' : '') + '" data-act="g-blk">Muro toccato</button>' + '<button class="small" data-act="g-tip">Pallonetto avv.: <b>' + (c.tip === 'scoperto' ? 'nessuno' : 'coperto') + '</b></button>' : '') + '</div>' : '') +
       '<div class="csyms">' + syms(fund).map(function (y) {
         return '<button class="sy k-' + y.k + '" data-act="g-sym" data-s="' + y.s + '"><span class="sym">' + y.s + '</span><span class="sl">' + esc(y.l) + '</span></button>';
-      }).join('') + '</div>' + (recent ? '<div class="crow recent"><span class="muted">Ultime</span>' + recent + '</div>' : '') + '</div>';
+      }).join('') + (fund === 'attacco' ? '<button class="sy k-punto mo" data-act="g-mosym"><span class="sym">MO</span><span class="sl">Mani out</span></button>' : '') + '</div>' + '<div class="crow recent"><span class="muted">Fase: <b>' + (PHASES[s.rally.cyc === 0 ? s.rally.start : 'contrattacco']) + '</b></span>' +
+        '<button class="small ' + (s.optSet ? 'primary' : 'ghost') + '" data-act="g-optset">Scout alzata: ' + (s.optSet ? 's\u00ec' : 'no') + '</button>' +
+        (recent ? '<span class="muted">Ultime</span>' + recent : '') + '</div>' + '</div>';
   }
 
   function init(vsp) {
@@ -187,6 +196,15 @@
     A['g-fund'] = function (el) { sc().fund = el.dataset.f; P.render(); };
     A['g-ctype'] = function (el) { var c = sc(); c.type = c.type === el.dataset.v ? null : el.dataset.v; P.render(); };
     A['g-cfrom'] = function (el) { var c = sc(); c.from = c.from === el.dataset.v ? null : el.dataset.v; P.render(); };
+    /* "Mani out": registra subito l'attacco come punto (primo simbolo "punto" dell'attacco) con la mani out */
+    A['g-mosym'] = function () {
+      var y = syms('attacco').filter(function (x) { return x.k === 'punto'; })[0];
+      if (!y) { P.toast('Nessun simbolo "punto" attivo per l\'attacco: attivalo nelle impostazioni'); return; }
+      var c = sc(); c.fund = 'attacco'; c.mo = true; c.to = null; c.blk = false;
+      commit(y);
+    };
+    A['g-mo'] = function () { var c = sc(); c.mo = !c.mo; if (c.mo) { c.to = null; c.blk = false; } P.render(); };
+    A['g-blk'] = function () { var c = sc(); c.blk = !c.blk; if (c.blk) c.mo = false; P.render(); };
     A['g-tip'] = function () { var c = sc(); c.tip = c.tip === 'scoperto' ? 'coperto' : 'scoperto'; P.render(); };
     A['g-clear-sc'] = function () { reset(); P.render(); };
     A['g-optset'] = function () { var s = G.curSet(G.curMatch()); s.optSet = !s.optSet; P.save(); P.render(); };
@@ -197,18 +215,32 @@
       if (y) commit(y);
     };
 
-    /* tocco sul campo (fuori dalle atlete): zona in cui e' caduta la palla */
+    /* tocco sul campo (fuori dalle atlete): zona in cui e' caduta la palla; tocco nella fascia intorno al campo avversario: palla uscita */
     document.addEventListener('click', function (e) {
-      var h = e.target.closest && e.target.closest('.half');
-      if (!h || e.target.closest('.pt') || P.ui().view !== 'game') return;
+      if (P.ui().view !== 'game' || !e.target.closest || e.target.closest('.pt, .netz')) return;
       var s = G.curSet(G.curMatch());
       if (s.done) return;
-      var r = h.getBoundingClientRect(), sx = (e.clientX - r.left) / r.width * 100, sy = (e.clientY - r.top) / r.height * 100;
-      var side = h.classList.contains('opp') ? 'them' : 'us';
-      var mirror = side === 'us' ? s.flip : !s.flip;
-      var ox = mirror ? 100 - sx : sx, oy = mirror ? 100 - sy : sy;
-      sc().to = { side: side, z: zoneAt(ox, oy), cell: cellAt(ox, oy), sx: sx, sy: sy };
-      P.render();
+      var h = e.target.closest('.half');
+      if (h) {
+        var r = h.getBoundingClientRect(), sx = (e.clientX - r.left) / r.width * 100, sy = (e.clientY - r.top) / r.height * 100;
+        var side = h.classList.contains('opp') ? 'them' : 'us';
+        var mirror = side === 'us' ? s.flip : !s.flip;
+        var ox = mirror ? 100 - sx : sx, oy = mirror ? 100 - sy : sy;
+        var c = sc(); c.to = { side: side, z: zoneAt(ox, oy), cell: cellAt(ox, oy), sx: sx, sy: sy }; c.mo = false;
+        P.render();
+        return;
+      }
+      if (e.target.closest('.gout')) {
+        var oh = document.querySelector('.half.opp');
+        if (!oh) return;
+        var q = oh.getBoundingClientRect(), px = (e.clientX - q.left) / q.width * 100, py = (e.clientY - q.top) / q.height * 100;
+        var mir = !s.flip, tx = mir ? 100 - px : px, ty = mir ? 100 - py : py, out = null;
+        if (ty >= 0 && ty <= 100 && tx < 0) out = 'fondo';
+        else if (tx >= 0 && tx <= 100 && (ty < 0 || ty > 100)) out = 'laterale';
+        if (!out) return;
+        var c2 = sc(); c2.to = { side: 'them', out: out, z: null, cell: null, sx: px, sy: py }; c2.mo = false;
+        P.render();
+      }
     });
 
     /* impostazione simboli */

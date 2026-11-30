@@ -344,3 +344,48 @@ table.stat tr.tot td { font-weight: 700; border-top: 2px solid var(--c1); }
   background: var(--text); color: #fff; padding: 10px 14px; border-radius: 28px; display: flex; align-items: center; gap: 10px; box-shadow: 0 6px 24px rgba(0,0,0,.35); }
 #update .ghost { color: #fff; border-color: rgba(255,255,255,.4); }
 .segw button { padding: 0 8px; font-size: 14px; }
+
+/* ---------- Mani out: fascia fuori campo e striscia del muro ---------- */
+.gout { flex: 1; padding: 26px; background: #cdd6e2; border-radius: 6px; }
+.gout .gcourt { flex: none; height: 340px; }
+.netz { position: absolute; top: 0; bottom: 0; left: 0; width: 22px; min-height: 0; padding: 0; border: 2px dashed #fff; border-radius: 0;
+  background: rgba(255,255,255,.28); z-index: 2; }
+.gcourt.flip .netz { left: auto; right: 0; }
+.netz.on { background: var(--c2); }
+.sy.mo { outline: 3px solid var(--c2); outline-offset: -3px; }
+
+/* ---------- Schermata di gioco compatta: campo, atlete e simboli nella stessa schermata del tablet ---------- */
+body.in-game .top { padding-top: calc(4px + env(safe-area-inset-top, 0px)); padding-bottom: 4px; border-bottom-width: 3px; }
+body.in-game .brand { font-size: 17px; }
+body.in-game .brand small { display: none; }
+body.in-game .logo { width: 30px; height: 30px; font-size: 13px; }
+body.in-game .status { min-height: 32px; font-size: 13px; }
+body.in-game main { padding: 8px 16px; }
+body.in-game .bar { margin-bottom: 8px; }
+body.in-game .bar button { min-height: 42px; }
+body.in-game .gscore { margin-bottom: 8px; }
+body.in-game .gside { padding: 2px 12px; }
+body.in-game .gside .pts { font-size: 40px; min-width: 64px; }
+body.in-game .gside .nm { font-size: 16px; }
+body.in-game .gside .adj button { min-height: 28px; padding: 0 8px; }
+body.in-game .gmid { font-size: 13px; width: 170px; }
+body.in-game .gmid .rot { font-size: 24px; }
+.gmain { gap: 12px; align-items: flex-start; }
+.gleft { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+body.in-game .gout { flex: none; padding: 16px; }
+body.in-game .gout .gcourt { height: 268px; }
+body.in-game .composer { margin-top: 0; padding: 8px 10px; gap: 6px; }
+body.in-game .cfund button { min-height: 40px; padding: 0 12px; }
+body.in-game .crow .chip { min-height: 38px; }
+body.in-game .sy { min-height: 58px; }
+body.in-game .gpanel { gap: 6px; }
+body.in-game .gpanel h3 { font-size: 14px; }
+body.in-game .gpanel button { min-height: 42px; }
+body.in-game .gpanel { width: 300px; }
+body.in-game .cfund button { padding: 0 9px; font-size: 15px; }
+body.in-game .sy { min-width: 68px; }
+body.in-game .sy .sl { font-size: 11px; line-height: 1.1; }
+body.in-game .crow { gap: 8px; }
+body.in-game .gout { padding: 14px; }
+body.in-game .gout .gcourt { height: 252px; }
+body.in-game .gout .gcourt { min-height: 0; }

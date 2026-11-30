@@ -156,7 +156,8 @@
     }
     var Z = [1, 2, 3, 4, 5, 6];
     var ours = '<div class="half us">' + Z.map(tok).join('') + (window.VSS ? VSS.marker('us') : '') + '</div>';
-    var opp = '<div class="half opp"><span class="oname">' + esc(m.opponent.name) + '</span>' + Z.map(otok).join('') + (window.VSS ? VSS.marker('them') : '') + '</div>';
+    var opp = '<div class="half opp"><span class="oname">' + esc(m.opponent.name) + '</span>' +
+      '<button class="netz' + (sel.blk ? ' on' : '') + '" data-act="g-blk" aria-label="Tocco a muro"></button>' + Z.map(otok).join('') + (window.VSS ? VSS.marker('them') : '') + '</div>';
 
     function side(k) {
       var name = k === 'us' ? t.name : m.opponent.name;
@@ -200,7 +201,8 @@
       '<button class="' + (U().cambio ? 'primary' : '') + '" data-act="g-cambio">Cambio' + (U().cambio ? ': tocca un\'atleta' : '') + '</button>' +
       '<button class="ghost" data-act="g-close"' + lock + '>Chiudi set</button>' +
       '<button class="ghost" data-act="st-open" data-from="game" data-m="' + m.id + '">Statistiche</button></div>' + banner + board +
-      '<div class="gmain"><div class="gcourt' + (f ? ' flip' : '') + '">' + (f ? opp + ours : ours + opp) + '</div>' + panel + '</div>' + (window.VSS ? VSS.composer(m, s, t) : '') +
+      '<div class="gmain"><div class="gleft"><div class="gout"><div class="gcourt' + (f ? ' flip' : '') + '">' + (f ? opp + ours : ours + opp) + '</div></div>' +
+      (window.VSS ? VSS.composer(m, s, t) : '') + '</div>' + panel + '</div>' +
       '<div class="panel" style="margin-top:12px;padding:10px"><div class="muted">Andamento del set (differenza punti)</div>' + graph(s) + '</div>';
   }
 
